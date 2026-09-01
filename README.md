@@ -228,11 +228,6 @@ Declaradas porque afetam a leitura dos resultados:
    censura à direita, sem distinguir fechamento de capital de encerramento de
    atividade.
 
-## Histórico
+## Licença
 
-A primeira versão deste projeto colapsava o painel em uma linha por empresa, com
-covariáveis iguais à média dos três primeiros exercícios observados, e reportava
-C-Index de 0,924 fora da amostra. Uma auditoria posterior identificou que o desenho
-produzia vazamento temporal em três pontos, e o projeto foi reconstruído.
-O registro completo do que foi encontrado e do que mudou está em
-[`docs/auditoria-v1.md`](docs/auditoria-v1.md).
+MIT — ver [LICENSE](LICENSE).

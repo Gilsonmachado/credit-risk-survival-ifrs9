@@ -1,21 +1,22 @@
 """
 NB00 — Ingestão e engenharia de dados a partir das DFP da CVM.
 
-Três correções em relação à primeira versão do projeto:
+Três decisões estruturam esta etapa:
 
-1. ORDEM_EXERC. Cada arquivo anual da CVM traz DOIS exercícios por empresa:
-   ÚLTIMO (o ano de referência) e PENÚLTIMO (o anterior, reapresentado). A versão
-   anterior atribuía o ano pelo nome da pasta e resolvia a duplicidade com
-   aggfunc="first", que escolhia sistematicamente o PENÚLTIMO — deslocando todo
-   o painel em um ano. Aqui o exercício vem de DT_FIM_EXERC.
+1. O exercício vem de DT_FIM_EXERC, não do nome do arquivo. Cada arquivo anual
+   da CVM traz DOIS exercícios por empresa na coluna ORDEM_EXERC: ÚLTIMO, que é
+   o ano de referência do arquivo, e PENÚLTIMO, que é o exercício anterior
+   reapresentado. Como o PENÚLTIMO aparece primeiro, atribuir o ano pela pasta e
+   colapsar a duplicidade pelo "primeiro que aparecer" desloca todo o painel em
+   um exercício.
 
-2. Recuperação de anos ausentes. BPP_con_2019 e BPP_con_2022 não constam do
-   conjunto baixado. Como o PENÚLTIMO do arquivo de 2020 é o exercício de 2019,
-   os dois exercícios são lidos e a deduplicação prefere o ÚLTIMO quando ambos
-   existem. Nenhum exercício se perde.
+2. Os dois exercícios são lidos, e a deduplicação prefere o ÚLTIMO. Além de
+   resolver a duplicidade pelo critério correto, isso recupera exercícios cujo
+   arquivo não está no conjunto baixado — BPP_con_2019 e BPP_con_2022 chegam
+   como PENÚLTIMO dos arquivos de 2020 e 2023.
 
-3. ESCALA_MOEDA. A coluna coexiste em MIL e UNIDADE. Os valores são normalizados
-   para unidades, tornando as magnitudes comparáveis entre empresas.
+3. ESCALA_MOEDA é normalizada para unidades. A coluna coexiste em MIL e UNIDADE;
+   sem a conversão as magnitudes não são comparáveis entre empresas.
 
 Entrada : <RAW_DIR>/dfp_cia_aberta_<ANO>/dfp_cia_aberta_<TIPO>_con_<ANO>.csv
 Saídas  : data/staging/dfp_contas_selecionadas.parquet

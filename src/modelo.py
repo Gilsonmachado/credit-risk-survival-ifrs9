@@ -1,28 +1,26 @@
 """
 NB03 e NB04 — Cox com covariáveis variantes no tempo e validação temporal.
 
-Mudança estrutural em relação à versão anterior do projeto.
-
-A primeira versão colapsava o painel de 15 exercícios em UMA linha por empresa,
-com covariáveis iguais à média dos três primeiros exercícios observados. Isso
-produzia dois vazamentos:
-
-  - Para 53% das empresas com evento no Stage 2, o evento ocorria dentro dessa
-    janela de três anos. Como PL_RATIO, ROA e PREJUIZO são justamente as
-    variáveis que DEFINEM o evento, a covariável continha a resposta.
-  - O tempo e o indicador de evento eram calculados sobre o painel inteiro,
-    de modo que o "treino" carregava eventos do período de teste.
-
-Aqui o painel é mantido em formato de processo de contagem — uma linha por
+O painel é mantido em formato de processo de contagem — uma linha por
 empresa-exercício em risco:
 
     covariáveis em t  =  agregado da janela [t-3, t-1]     (estritamente passado)
     evento em t       =  a empresa entra no estágio em t
     a empresa sai do conjunto de risco no primeiro evento
 
-Nesse formato os dois vazamentos desaparecem por construção, e o corte temporal
-passa a ser uma simples filtragem por exercício: eventos posteriores ao corte
-não existem nas linhas de treino, ficando corretamente censurados.
+Por que não o desenho clássico, de uma linha por empresa com covariáveis basais.
+Nesta base o evento é definido sobre as MESMAS contas que alimentam as
+covariáveis — PL_RATIO, ROA e PREJUIZO. Se a janela de covariáveis alcança o
+exercício do evento, o preditor passa a conter a resposta; e mais da metade das
+empresas com evento no Stage 2 entra no estágio antes do terceiro exercício
+observado, de modo que uma janela ancorada no início da observação alcançaria o
+evento com frequência. A janela terminar em t-1 é o que impede isso.
+
+O formato também torna o corte temporal correto sem esforço: como cada linha
+carrega seu próprio exercício, filtrar por ano basta — eventos posteriores ao
+corte não existem nas linhas de treino e ficam corretamente censurados. E como a
+empresa deixa o conjunto de risco no primeiro evento, não há linha pós-evento
+para contaminar a avaliação.
 
 Entrada : data/mart/painel_eventos.parquet
 Saídas  : data/mart/person_period.parquet
@@ -124,8 +122,9 @@ def winsoriza(treino: pd.DataFrame, *frames: pd.DataFrame) -> tuple:
     """
     Winsoriza as covariáveis contínuas com limites estimados SOMENTE no treino.
 
-    A versão anterior usava os quantis do painel completo, o que faz o
-    pré-processamento do treino depender do período de teste.
+    Usar quantis do painel completo faria o pré-processamento do treino depender
+    do período de teste — vazamento silencioso, porque não passa por nenhuma
+    variável de resposta.
     """
     limites = {}
     for col in ("PL_RATIO_JAN", "ROA_JAN"):
@@ -159,11 +158,10 @@ def testa_ph(pp: pd.DataFrame) -> pd.DataFrame:
     """
     Testa proporcionalidade dos hazards por interação com log do tempo.
 
-    Substitui a afirmação não reproduzível da versão anterior, em que a
-    estratificação era aplicada antes de qualquer teste e o ajuste sem estratos
-    nunca aparecia. Aqui cada covariável recebe um termo de interação com
-    log(tempo): coeficiente significativo indica efeito que varia no tempo,
-    isto é, violação da premissa.
+    Cada covariável recebe um termo de interação com log(tempo): coeficiente
+    significativo indica efeito que varia ao longo do tempo, isto é, violação da
+    premissa. O teste roda ANTES de qualquer decisão de estratificação, para que
+    a decisão seja justificada pelo dado e não pelo hábito.
     """
     aug = pp.copy()
     logt = np.log(aug["STOP"].clip(lower=1))
@@ -192,10 +190,10 @@ def benchmark_logistica(treino: pd.DataFrame, teste: pd.DataFrame) -> dict:
     """
     Sobrevivência em tempo discreto — logística agrupada sobre as mesmas linhas.
 
-    Este é o benchmark correto para o formato de processo de contagem: mesma
-    unidade de observação, mesmas covariáveis, mais um termo de duração. A
-    versão anterior comparava o Cox contra uma logística ajustada e avaliada na
-    MESMA amostra, sem divisão, o que inflava as duas métricas.
+    Este é o benchmark comparável para o formato de processo de contagem: mesma
+    unidade de observação, mesmas covariáveis, mais um termo de duração, ajustado
+    no treino e avaliado no teste. Comparar contra um modelo ajustado e avaliado
+    na mesma amostra infla o benchmark e esvazia a comparação.
     """
     feat = COVARIAVEIS + ["STOP"]
     esc = StandardScaler().fit(treino[feat])
@@ -240,9 +238,10 @@ def ajusta_com_interacao(pp: pd.DataFrame, violam: list) -> tuple:
     Reajusta incluindo interação com log do tempo para as covariáveis que
     violaram a premissa de proporcionalidade.
 
-    Serve para verificar se a violação afeta as conclusões. Se a discriminação
-    não muda materialmente, a violação é documentada como limitação e o modelo
-    parcimonioso permanece como principal — em vez de estratificar às cegas.
+    Serve para medir se a violação afeta as conclusões. Se a discriminação não
+    muda materialmente, a violação é documentada como limitação e o modelo
+    parcimonioso permanece como principal — estratificar ou complicar o modelo
+    sem ganho mensurável só reduz a interpretabilidade.
     """
     aug = pp.copy()
     logt = np.log(aug["STOP"].clip(lower=1))
@@ -292,8 +291,9 @@ def calibracao(teste: pd.DataFrame, score: np.ndarray, limites_treino: np.ndarra
     Taxa de evento observada por faixa de risco, com cortes vindos do treino.
 
     As linhas do conjunto de risco terminam no primeiro evento, então nenhuma
-    observação pós-evento entra aqui — diferente da versão anterior, em que a
-    faixa crítica era alimentada pelos anos posteriores ao default.
+    observação pós-evento entra aqui. Isso importa: depois do default os índices
+    contábeis ficam arrasados, e incluir esses exercícios encheria a faixa
+    crítica de eventos já ocorridos, inflando a taxa observada.
     """
     faixa = pd.cut(
         score, bins=[-np.inf, *limites_treino, np.inf],

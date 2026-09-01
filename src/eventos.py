@@ -1,8 +1,7 @@
 """
 NB02 — Definição do evento em dois estágios e diagnóstico de reversibilidade.
 
-Os critérios são os mesmos da versão original do projeto, que espelham o
-framework IFRS 9:
+Os critérios espelham o framework IFRS 9:
 
     Stage 2 — distress recuperável
         PL < 0  E  (prejuízo em 2 exercícios consecutivos
@@ -13,11 +12,12 @@ framework IFRS 9:
 
     Hierarquia: Stage 3 prevalece sobre Stage 2.
 
-Duas correções em relação à versão anterior:
+Duas decisões desta etapa:
 
-1. Janelas cientes de lacuna. As janelas usavam .rolling(k), que é posicional:
-   se uma empresa não reporta 2015, os exercícios 2014 e 2016 eram tratados como
-   consecutivos. Aqui a defasagem é feita por exercício, então uma lacuna produz
+1. Janelas cientes de lacuna. Os critérios exigem exercícios CONSECUTIVOS, e
+   .rolling(k) é posicional: se uma empresa não reporta 2015, os exercícios 2014
+   e 2016 passam a contar como consecutivos. Um quinto das empresas do painel tem
+   lacuna. Aqui a defasagem é feita por exercício, então uma lacuna produz
    ausência — não um falso consecutivo.
 
 2. Nenhuma winsorização nesta etapa. Os índices saem crus. Todo recorte que
