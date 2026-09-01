@@ -1,0 +1,20 @@
+# Dado bruto da CVM — 2,1 GB de dado público, rebaixável em dados.cvm.gov.br
+data/raw/
+dfp_cia_aberta_*/
+
+# Camada intermediária: reconstruível pelo nb00 a partir dos CSVs
+data/staging/
+
+# data/mart/ é versionado de propósito (1,4 MB): permite rodar do nb02 em diante
+# sem baixar os CSVs originais.
+
+# Logs de execução do pipeline
+reports/log_*.txt
+
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+.env
+.DS_Store

@@ -1,0 +1,11 @@
+pandas>=2.0
+pyarrow>=14.0
+numpy>=1.26
+lifelines>=0.30
+scikit-learn>=1.4
+scipy>=1.11
+matplotlib>=3.8
+
+# Somente para executar os notebooks
+jupyter>=1.0
+nbconvert>=7.0
