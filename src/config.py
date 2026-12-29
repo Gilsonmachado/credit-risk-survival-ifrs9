@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW_DIR = Path(
     os.environ.get(
         "CVM_RAW_DIR",
-        r"C:/Users/ti-bi02/Downloads/Projeto risco de fraude-20260901T133043Z-1-001/Projeto risco de fraude",
+        ROOT / "data" / "raw",
     )
 )
 
@@ -39,13 +39,18 @@ for _d in (STAGING_DIR, MART_DIR, FIG_DIR):
 
 # --- Parâmetros do domínio ----------------------------------------------------
 
-ANOS = range(2010, 2025)
+# O arquivo de 2025 entra só pelo PENÚLTIMO: recupera o exercício de 2024 das companhias
+# que não têm entrega própria naquele ano.
+ANOS = range(2010, 2026)
+ULTIMO_EXERCICIO = 2024
 
 # Demonstrações consolidadas necessárias e a conta extraída de cada uma.
 # BPA  → Ativo Total                      (CD_CONTA == "1")
 # BPP  → Patrimônio Líquido Consolidado   (por DS_CONTA; CD_CONTA varia por ano)
-# DRA  → Lucro Líquido Consolidado        (CD_CONTA == "4.01")
-DEMONSTRACOES = ("BPA", "BPP", "DRA")
+# DRE  → Lucro Líquido Consolidado        (por DS_CONTA; 3.09, 3.11 ou 3.13)
+# A linha 4.01 da DRA traz o mesmo lucro, mas muitas companhias a entregaram zerada,
+# sobretudo de 2009 a 2011. Por isso o lucro vem da DRE.
+DEMONSTRACOES = ("BPA", "BPP", "DRE")
 
 # --- Parâmetros de modelagem --------------------------------------------------
 
@@ -56,6 +61,7 @@ JANELA = 3                 # anos da janela deslizante das covariáveis
 MIN_HIST = 2               # exercícios anteriores mínimos para a empresa entrar no risco
 PENALIZER = 0.1            # penalização L2 (Ridge) do Cox
 N_BOOT = 500               # reamostras do bootstrap
+N_BOOT_PAREADO = 2000      # reamostras da diferença de AUC entre modelos
 SEED = 42
 
 # Critérios dos estágios (espelham o framework IFRS 9)
@@ -67,5 +73,5 @@ STAGE2_PL_RATIO_MAX = 0.05    # PL/Ativo baixo persistente
 # 2022, antes da reorganização. Índices calculados sobre bases dessa magnitude
 # produzem valores extremos sem significado econômico, e a empresa não é sujeito
 # de risco de crédito. O piso é conservador: a empresa mediana do painel tem
-# R$ 2,6 bilhões em ativo, e o corte atinge 1,1% das linhas.
+# R$ 2,5 bilhões em ativo, e o corte atinge 2,5% das linhas.
 ATIVO_MINIMO = 1_000_000      # R$, em unidades

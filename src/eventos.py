@@ -16,7 +16,7 @@ Duas decisões desta etapa:
 
 1. Janelas cientes de lacuna. Os critérios exigem exercícios CONSECUTIVOS, e
    .rolling(k) é posicional: se uma empresa não reporta 2015, os exercícios 2014
-   e 2016 passam a contar como consecutivos. Um quinto das empresas do painel tem
+   e 2016 passam a contar como consecutivos. Cerca de 2% das empresas do painel têm
    lacuna. Aqui a defasagem é feita por exercício, então uma lacuna produz
    ausência — não um falso consecutivo.
 
@@ -30,7 +30,7 @@ Saída   : data/mart/painel_eventos.parquet
 
 import pandas as pd
 
-from config import (ATIVO_MINIMO, MART_DIR, STAGE2_PL_RATIO_MAX,
+from config import (ATIVO_MINIMO, MART_DIR, ROOT, STAGE2_PL_RATIO_MAX,
                     STAGE3_PL_RATIO_MAX)
 
 CHAVE = ["CNPJ_CIA", "EXERCICIO"]
@@ -173,7 +173,7 @@ def main() -> pd.DataFrame:
               f"{r['reversao_aparente']:>10.1%} {r['permanece']:>11.1%}")
 
     df.to_parquet(MART_DIR / "painel_eventos.parquet", index=False)
-    print(f"\nSalvo: {MART_DIR / 'painel_eventos.parquet'}  ({df.shape[0]:,} × {df.shape[1]})")
+    print(f"\nSalvo: {(MART_DIR / 'painel_eventos.parquet').relative_to(ROOT).as_posix()}  ({df.shape[0]:,} × {df.shape[1]})")
     return df
 
 

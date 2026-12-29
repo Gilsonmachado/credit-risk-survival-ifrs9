@@ -30,12 +30,13 @@ Saídas  : data/mart/person_period.parquet
 import numpy as np
 import pandas as pd
 from lifelines import CoxTimeVaryingFitter
+from scipy.stats import rankdata
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
-from config import (JANELA, MART_DIR, MIN_HIST, N_BOOT, PENALIZER, SEED,
-                    WINSOR)
+from config import (JANELA, MART_DIR, MIN_HIST, N_BOOT, N_BOOT_PAREADO,
+                    PENALIZER, ROOT, SEED, WINSOR)
 from eventos import defasa
 
 COVARIAVEIS = ["PL_RATIO_JAN", "ROA_JAN", "PREJUIZO_FREQ_JAN"]
@@ -229,6 +230,7 @@ def baseline_persistencia(treino: pd.DataFrame, teste: pd.DataFrame) -> dict:
         "treino": roc_auc_score(tr["EVENT"], lr.predict_proba(tr[feat])[:, 1]),
         "y_teste": te["EVENT"].to_numpy(),
         "score_teste": score_te,
+        "linhas_teste": teste[feat].notna().all(axis=1).to_numpy(),
         "auc_pl_isolado": roc_auc_score(te["EVENT"], te["PL_NEG_LAG1"]),
     }
 
@@ -269,6 +271,38 @@ def auc_bootstrap(y: np.ndarray, score: np.ndarray, n: int = N_BOOT) -> tuple:
         vals.append(roc_auc_score(y[idx], score[idx]))
     v = np.array(vals)
     return float(v.mean()), float(np.percentile(v, 2.5)), float(np.percentile(v, 97.5))
+
+
+def _auc_postos(y: np.ndarray, score: np.ndarray) -> float:
+    """AUC pela soma de postos; igual ao roc_auc_score, bem mais rápido no bootstrap."""
+    n1 = y.sum()
+    return (rankdata(score)[y == 1].sum() - n1 * (n1 + 1) / 2) / (n1 * (len(y) - n1))
+
+
+def ganho_auc_pareado(teste: pd.DataFrame, score_a: np.ndarray, score_b: np.ndarray,
+                      n: int = N_BOOT_PAREADO) -> dict:
+    """
+    Diferença de AUC entre dois modelos, com IC 95%, nas mesmas linhas de teste.
+
+    Comparar se dois ICs isolados se sobrepõem ignora que os modelos erram nas
+    mesmas empresas; o que importa é o IC da diferença. A reamostragem é por
+    empresa, e não por linha, porque os exercícios de uma empresa são correlacionados.
+    """
+    rng = np.random.default_rng(SEED)
+    y = teste["EVENT"].to_numpy()
+    grupos = list(teste.reset_index(drop=True).groupby("CNPJ_CIA").indices.values())
+    difs = []
+    for _ in range(n):
+        idx = np.concatenate([grupos[i] for i in rng.integers(0, len(grupos), len(grupos))])
+        if y[idx].sum() in (0, len(idx)):
+            continue
+        difs.append(_auc_postos(y[idx], score_a[idx]) - _auc_postos(y[idx], score_b[idx]))
+    lo, hi = np.percentile(difs, [2.5, 97.5])
+    return {
+        "dif": float(roc_auc_score(y, score_a) - roc_auc_score(y, score_b)),
+        "ic": (float(lo), float(hi)),
+        "significativo": bool(lo > 0 or hi < 0),
+    }
 
 
 def auc_por_ano(teste: pd.DataFrame, score: np.ndarray) -> pd.DataFrame:
@@ -367,14 +401,15 @@ def avalia_stage(painel: pd.DataFrame, stage: str, ano_corte: int) -> dict:
     print(f"    {'Persistência (2 dummies t-1)':<30} {base['treino']:>11.3f} {ba:>11.3f}   [{bl:.3f} – {bh:.3f}]")
     print(f"    {'PL negativo em t-1, isolado':<30} {'—':>11} {base['auc_pl_isolado']:>11.3f}")
 
-    ganho = auc_te - la
-    sobrepoe = not (lo > lh or ll > hi)
-    print(f"\n    ganho do Cox sobre a logística: {ganho:+.3f}"
-          f"  ({'ICs sobrepostos — não significativo' if sobrepoe else 'ICs separados — significativo'})")
-    ganho_base = auc_te - ba
-    sobrepoe_base = not (lo > bh or bl > hi)
-    print(f"    ganho do Cox sobre a persistência: {ganho_base:+.3f}"
-          f"  ({'ICs sobrepostos — não significativo' if sobrepoe_base else 'ICs separados — significativo'})")
+    m = base["linhas_teste"]
+    ganho_log = ganho_auc_pareado(teste, score_te, log["score_teste"])
+    ganho_base = ganho_auc_pareado(teste[m], score_te[m], base["score_teste"])
+    log_base = ganho_auc_pareado(teste[m], log["score_teste"][m], base["score_teste"])
+    print("\n  --- Diferença de AUC no teste, pareada, reamostrando empresas ---")
+    for rotulo, g in (("Cox − logística", ganho_log), ("Cox − persistência", ganho_base),
+                      ("Logística − persistência", log_base)):
+        print(f"    {rotulo:<26} {g['dif']:+.3f}   [{g['ic'][0]:+.3f} – {g['ic'][1]:+.3f}]"
+              f"   {'significativa' if g['significativo'] else 'não significativa'}")
 
     violam = ph.index[ph.viola_PH].tolist()
     auc_int = np.nan
@@ -403,11 +438,11 @@ def avalia_stage(painel: pd.DataFrame, stage: str, ano_corte: int) -> dict:
     return {
         "stage": stage, "pp": pp, "cox": cox, "strata": strata, "ph": ph,
         "auc_treino": auc_tr, "auc_teste": auc_te, "ic_teste": (lo, hi),
-        "auc_log_teste": la, "ic_log": (ll, lh), "ganho": ganho,
+        "auc_log_teste": la, "ic_log": (ll, lh), "ganho_log": ganho_log,
         "auc_base_teste": ba, "ic_base": (bl, bh), "ganho_base": ganho_base,
-        "sobrepoe_base": sobrepoe_base, "auc_pl_isolado": base["auc_pl_isolado"],
+        "ganho_log_base": log_base, "auc_pl_isolado": base["auc_pl_isolado"],
         "auc_interacao": auc_int, "violam_ph": violam,
-        "sobrepoe": sobrepoe, "calibracao": cal,
+        "calibracao": cal,
         "auc_ano": auc_por_ano(teste, score_te),
         "n_treino": len(treino), "n_teste": len(teste),
         "ev_treino": int(treino.EVENT.sum()), "ev_teste": int(teste.EVENT.sum()),
@@ -432,8 +467,8 @@ def main(ano_corte: int | None = None) -> dict:
 
     pp = pd.concat([r["pp"].assign(STAGE=s) for s, r in res.items()], ignore_index=True)
     pp.to_parquet(MART_DIR / "person_period.parquet", index=False)
-    print(f"\nSalvo: {MART_DIR / 'person_period.parquet'}")
-    print(f"Salvo: {MART_DIR / 'coeficientes.parquet'}")
+    print(f"\nSalvo: {(MART_DIR / 'person_period.parquet').relative_to(ROOT).as_posix()}")
+    print(f"Salvo: {(MART_DIR / 'coeficientes.parquet').relative_to(ROOT).as_posix()}")
     return res
 
 

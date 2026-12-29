@@ -21,19 +21,19 @@ o exercício anterior, a empresa entra no estágio neste exercício?*
 
 | Modelo | AUC treino | AUC teste | IC 95% do teste |
 |---|---|---|---|
-| **Cox, processo de contagem** | 0,952 | **0,934** | [0,913 – 0,953] |
-| Logística em tempo discreto | 0,923 | 0,868 | [0,821 – 0,905] |
-| Persistência contábil (2 indicadores em t−1) | 0,913 | 0,902 | [0,855 – 0,943] |
-| PL negativo em t−1, isolado | — | 0,750 | — |
+| **Cox, processo de contagem** | 0,936 | **0,925** | [0,897 – 0,948] |
+| Logística em tempo discreto | 0,912 | 0,881 | [0,837 – 0,917] |
+| Persistência contábil (2 indicadores em t−1) | 0,921 | 0,910 | [0,866 – 0,945] |
+| PL negativo em t−1, isolado | — | 0,779 | — |
 
 ### Stage 3 — Insolvência estrutural
 
 | Modelo | AUC treino | AUC teste | IC 95% do teste |
 |---|---|---|---|
-| **Cox, processo de contagem** | 0,973 | **0,972** | [0,956 – 0,987] |
-| Logística em tempo discreto | 0,972 | 0,969 | [0,951 – 0,986] |
-| Persistência contábil (2 indicadores em t−1) | 0,946 | 0,929 | [0,908 – 0,950] |
-| PL negativo em t−1, isolado | — | 0,672 | — |
+| **Cox, processo de contagem** | 0,970 | **0,971** | [0,952 – 0,984] |
+| Logística em tempo discreto | 0,967 | 0,957 | [0,936 – 0,975] |
+| Persistência contábil (2 indicadores em t−1) | 0,936 | 0,932 | [0,908 – 0,953] |
+| PL negativo em t−1, isolado | — | 0,696 | — |
 
 ### Leitura honesta desses números
 
@@ -42,18 +42,25 @@ contas que alimentam as covariáveis, e um balanço deteriorado em t−1 tende a
 deteriorado em t. Por isso a tabela inclui a **linha de base de persistência**: dois
 indicadores binários do exercício anterior, sem nenhuma informação contínua.
 
-O que os intervalos de confiança sustentam:
+A comparação entre modelos é pareada: as mesmas linhas de teste, com IC 95% da
+**diferença** de AUC, reamostrando empresas (2.000 reamostras).
 
-- **Stage 2** — o Cox supera a logística em tempo discreto com ICs separados
-  (+0,066). Sobre a persistência o ganho é de +0,032, com **ICs sobrepostos**:
-  não é estatisticamente significativo.
-- **Stage 3** — Cox e logística em tempo discreto **empatam** (+0,004, ICs
-  sobrepostos). Ambos superam a persistência com ICs separados (+0,044).
+| Diferença de AUC no teste | Stage 2 | Stage 3 |
+|---|---|---|
+| Cox − persistência | +0,015 [−0,025; +0,063] | **+0,039 [+0,017; +0,060]** |
+| Cox − logística | **+0,045 [+0,010; +0,082]** | **+0,014 [+0,004; +0,026]** |
+| Logística − persistência | −0,030 [−0,081; +0,023] | **+0,025 [+0,003; +0,047]** |
 
-Ou seja: a modelagem de sobrevivência agrega valor mensurável sobre a heurística
-ingênua no Stage 3, e no Stage 2 vence a logística mas não a persistência. Onde o
-Cox realmente entrega é no que o AUC não mede — a estimativa de tempo até o evento,
-a curva de antecipação e o ranqueamento contínuo.
+Em negrito, as diferenças cujo intervalo não inclui zero.
+
+- **Stage 2** — o Cox vence a logística, mas **não** há evidência de que vença a
+  persistência. Para distress recuperável, dois indicadores simples do ano anterior
+  discriminam quase tão bem quanto o modelo.
+- **Stage 3** — o Cox vence a persistência e, por margem pequena, a logística.
+
+São 39 eventos de teste no Stage 2 e 27 no Stage 3, o que explica a largura dos
+intervalos. Onde o Cox entrega o que os outros não entregam é no que o AUC não mede:
+a estimativa de tempo até o evento, a curva de antecipação e o ranqueamento contínuo.
 
 ### Calibração no período de teste
 
@@ -62,10 +69,10 @@ primeiro evento, então nenhuma observação pós-evento entra na tabela.
 
 | Faixa | Stage 2 — n / eventos / taxa | Stage 3 — n / eventos / taxa |
 |---|---|---|
-| Baixo | 683 / 0 / 0,0% | 789 / 0 / 0,0% |
-| Moderado | 795 / 0 / 0,0% | 750 / 0 / 0,0% |
-| Alto | 614 / 9 / 1,5% | 575 / 3 / 0,5% |
-| **Crítico** | 253 / 25 / **9,9%** | 207 / 22 / **10,6%** |
+| Baixo | 716 / 0 / 0,0% | 763 / 0 / 0,0% |
+| Moderado | 902 / 0 / 0,0% | 841 / 0 / 0,0% |
+| Alto | 583 / 13 / 2,2% | 593 / 3 / 0,5% |
+| **Crítico** | 243 / 26 / **10,7%** | 209 / 24 / **11,5%** |
 
 O AUC por exercício de teste fica entre 0,88 e 0,99 nos dois estágios, inclusive
 atravessando 2020 — não há degradação por deriva temporal.
@@ -74,14 +81,14 @@ atravessando 2020 — não há degradação por deriva temporal.
 
 As dez empresas com maior inclinação de deterioração contínua (critério: inclinação
 positiva, R² ≥ 0,5 e p < 0,05 na regressão do score sobre o exercício) incluem
-`MASSA FALIDA DA BRASIL PHARMA`, `OI S.A. — EM RECUPERAÇÃO JUDICIAL`,
 `PDG REALTY`, `VIVER INCORPORADORA`, `NEXPE PARTICIPAÇÕES` e
 `BROOKFIELD INCORPORAÇÕES`. São casos públicos e verificáveis de distress
 corporativo brasileiro, identificados pelo modelo sem nenhuma informação além do
 balanço.
 
 A faixa crítica do exercício de 2024 tem 38 empresas, com `AMMO VAREJO`,
-`SEQUOIA LOGÍSTICA`, `MARISA LOJAS`, `CVC BRASIL` e `MADERO` no topo.
+`SEQUOIA LOGÍSTICA`, `MARISA LOJAS` e `CVC BRASIL` no topo. É um ranking relativo de
+risco contábil, não uma previsão de falência de nenhuma delas.
 
 ---
 
@@ -105,10 +112,10 @@ estágio realmente se recuperam. A resposta separa dois tipos de saída:
 
 | Estágio | n | Reversão real | Reversão aparente | Permanece |
 |---|---|---|---|---|
-| Stage 2 | 233 | 12,4% | 21,9% | 65,7% |
-| Stage 3 | 248 | **6,0%** | 18,1% | 75,8% |
+| Stage 2 | 229 | 14,0% | 23,1% | 62,9% |
+| Stage 3 | 263 | **5,7%** | 17,1% | 77,2% |
 
-Reversão real de 6,0% no Stage 3 — abaixo do limite de 10% adotado para eventos de
+Reversão real de 5,7% no Stage 3 — abaixo do limite de 10% adotado para eventos de
 insolvência estrutural. É essa medida, e não a taxa bruta de saída, que sustenta o
 Stage 3 como proxy de default.
 
@@ -122,7 +129,7 @@ o que roda e o que se lê.
 
 | Notebook | Módulo | Etapa | Saída |
 |---|---|---|---|
-| `nb00_ingestao_cvm` | `ingestao.py` | Leitura das DFP, exercício por `DT_FIM_EXERC`, normalização de escala, identidade contábil | `painel_contabil.parquet` |
+| `nb00_ingestao_cvm` | `ingestao.py` | Leitura das DFP, exercício por `DT_FIM_EXERC`, normalização de escala, descarte de valores em conflito | `painel_contabil.parquet` |
 | `nb01_exploracao_painel` | — | Cobertura, materialidade, distribuição dos índices | — |
 | `nb02_definicao_evento` | `eventos.py` | Estágios IFRS 9, janelas cientes de lacuna, reversibilidade | `painel_eventos.parquet` |
 | `nb03_modelo_cox` | `modelo.py` | Processo de contagem, Cox variante no tempo, premissa de proporcionalidade | `person_period.parquet`, `coeficientes.parquet` |
@@ -130,10 +137,10 @@ o que roda e o que se lê.
 | `nb05_scoring_ranking` | `scoring.py` | Score combinado, faixas, antecipação, trajetórias | `ranking.parquet`, `trajetorias.parquet` |
 
 ```
-CSVs da CVM (BPA, BPP, DRA · 2010–2024)
-   └─ nb00 ─→ painel_contabil.parquet        6.595 empresa-exercício, 2009–2024
-              └─ nb02 ─→ painel_eventos.parquet      6.332 linhas, 716 empresas
-                         ├─ nb03/nb04 ─→ person_period.parquet   4.473 linhas em risco
+CSVs da CVM (BPA, BPP, DRE · 2010–2025)
+   └─ nb00 ─→ painel_contabil.parquet        6.609 empresa-exercício, 2009–2024
+              └─ nb02 ─→ painel_eventos.parquet      6.443 linhas, 725 empresas
+                         ├─ nb03/nb04 ─→ person_period.parquet   4.592 linhas em risco no Stage 2, 4.520 no Stage 3
                          └─ nb05 ─────→ ranking.parquet, trajetorias.parquet
 ```
 
@@ -146,14 +153,14 @@ avaliado, exigindo ao menos 2 exercícios presentes na janela.
 
 | Covariável | Definição | Stage 2 | Stage 3 |
 |---|---|---|---|
-| `PL_RATIO_JAN` | Patrimônio Líquido / Ativo Total, média da janela | −0,963 (p<0,001) | −1,025 (p<0,001) |
-| `ROA_JAN` | Lucro Líquido / Ativo Total, média da janela | −0,682 (p=0,171) | −3,470 (p<0,001) |
-| `PREJUIZO_FREQ_JAN` | Frequência de exercícios com prejuízo na janela | +0,375 (p=0,032) | +0,812 (p<0,001) |
+| `PL_RATIO_JAN` | Patrimônio Líquido / Ativo Total, média da janela | −0,626 (p<0,001) | −1,094 (p<0,001) |
+| `ROA_JAN` | Lucro Líquido / Ativo Total, média da janela | −0,554 (p=0,196) | −2,811 (p<0,001) |
+| `PREJUIZO_FREQ_JAN` | Frequência de exercícios com prejuízo na janela | +0,468 (p=0,005) | +0,763 (p<0,001) |
 
 Coeficientes em log hazard ratio, ajuste no treino. Os sinais são os esperados:
 mais patrimônio e mais rentabilidade reduzem o risco, prejuízo recorrente aumenta.
 
-`ROA_JAN` **não é significativo no Stage 2** (p = 0,171). Isso está reportado
+`ROA_JAN` **não é significativo no Stage 2** (p = 0,196). Isso está reportado
 porque é informativo: para distress recuperável, a estrutura de capital discrimina
 e a rentabilidade não; para insolvência estrutural, a rentabilidade passa a ser a
 covariável de maior efeito.
@@ -191,8 +198,23 @@ em diante rodam sem precisar dos CSVs originais.
 Demonstrações Financeiras Padronizadas (DFP) da Comissão de Valores Mobiliários,
 companhias abertas listadas na B3, exercícios de 2009 a 2024. Contas utilizadas:
 Ativo Total (`CD_CONTA = 1`, BPA), Patrimônio Líquido Consolidado (BPP) e Lucro
-Líquido Consolidado (`CD_CONTA = 4.01`, DRA). O passivo é obtido por diferença,
+Líquido Consolidado (DRE, pela descrição da conta). O passivo é obtido por diferença,
 porque o código da conta `2` é ambíguo entre exercícios na base da CVM.
+
+O mesmo painel é produzido pelo [Lakehouse CVM no Azure Databricks](https://github.com/Gilsonmachado/cvm-lakehouse-databricks),
+que automatiza a ingestão. Foi ao comparar os dois que apareceram os defeitos abaixo.
+
+## Correções (dezembro de 2026)
+
+A primeira versão lia o lucro da linha 4.01 da DRA, que muitas companhias entregaram
+zerada, sobretudo de 2009 a 2011: 407 exercícios com lucro zero, contra 107 na DRE.
+Também faltava o patrimônio líquido de 121 exercícios, por arquivos ausentes. Com os
+dados corrigidos:
+
+- o AUC de teste do Cox foi de 0,934 para 0,925 no Stage 2 e de 0,972 para 0,971 no Stage 3;
+- a comparação entre modelos passou a usar a diferença pareada, em vez da sobreposição de
+  intervalos isolados;
+- dois lucros que a CVM publica com valores contraditórios na mesma entrega são descartados.
 
 ## Stack
 
@@ -212,13 +234,12 @@ Declaradas porque afetam a leitura dos resultados:
 2. **AUC inflado por autocorrelação.** Covariáveis e evento vêm das mesmas contas.
    A linha de base de persistência quantifica quanto disso é inércia do estado
    contábil; leia os dois números juntos, nunca o AUC isolado.
-3. **Premissa de proporcionalidade violada no Stage 3** para `ROA_JAN` (p = 0,017)
-   e `PREJUIZO_FREQ_JAN` (p = 0,029). O modelo com interação tempo × covariável
-   altera o AUC de teste em +0,002 — a violação não muda as conclusões, e o modelo
-   parcimonioso foi mantido. Documentado, não contornado.
-4. **`BPP_con` de 2019 e 2022 ausentes** no conjunto baixado. Recuperados via
-   `PENÚLTIMO` dos arquivos de 2020 e 2023 — 575 e 514 registros. Se você baixar a
-   base completa da CVM, esses exercícios vêm do próprio arquivo.
+3. **Premissa de proporcionalidade violada no Stage 3** para `PREJUIZO_FREQ_JAN`
+   (p = 0,022). O modelo com interação tempo × covariável altera o AUC de teste em menos
+   de 0,001 — a violação não muda as conclusões, e o modelo parcimonioso foi mantido.
+   Documentado, não contornado.
+4. **Poucos eventos no teste.** São 39 no Stage 2 e 27 no Stage 3. Diferenças pequenas
+   entre modelos não são detectáveis com essa amostra.
 5. **Exercícios sociais não coincidentes.** Empresas com encerramento em março são
    atribuídas ao ano de `DT_FIM_EXERC`, prática padrão mas que introduz
    heterogeneidade de até nove meses na comparação entre empresas.

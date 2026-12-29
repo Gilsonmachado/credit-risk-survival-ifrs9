@@ -1,7 +1,7 @@
 """
 NB00 — Ingestão e engenharia de dados a partir das DFP da CVM.
 
-Três decisões estruturam esta etapa:
+Cinco decisões estruturam esta etapa:
 
 1. O exercício vem de DT_FIM_EXERC, não do nome do arquivo. Cada arquivo anual
    da CVM traz DOIS exercícios por empresa na coluna ORDEM_EXERC: ÚLTIMO, que é
@@ -11,12 +11,20 @@ Três decisões estruturam esta etapa:
    um exercício.
 
 2. Os dois exercícios são lidos, e a deduplicação prefere o ÚLTIMO. Além de
-   resolver a duplicidade pelo critério correto, isso recupera exercícios cujo
-   arquivo não está no conjunto baixado — BPP_con_2019 e BPP_con_2022 chegam
-   como PENÚLTIMO dos arquivos de 2020 e 2023.
+   resolver a duplicidade pelo critério correto, isso usa o valor publicado na
+   época e recupera exercícios sem entrega própria, como todo o ano de 2009.
 
 3. ESCALA_MOEDA é normalizada para unidades. A coluna coexiste em MIL e UNIDADE;
    sem a conversão as magnitudes não são comparáveis entre empresas.
+
+4. O lucro vem da DRE, não da DRA. A linha 4.01 da DRA deveria repetir o lucro
+   do período, mas centenas de entregas a trazem zerada, o que transforma
+   prejuízo em "não prejuízo" e distorce a definição do evento.
+
+5. Valor contraditório não entra. Algumas entregas trazem a mesma conta com dois
+   valores (um lucro de R$ 248 milhões e de −R$ 18,6 bilhões, por exemplo), sem
+   indicar qual vale. O valor é descartado e a próxima entrega disponível é usada;
+   se não houver, o exercício vira lacuna, que as janelas já sabem tratar.
 
 Entrada : <RAW_DIR>/dfp_cia_aberta_<ANO>/dfp_cia_aberta_<TIPO>_con_<ANO>.csv
 Saídas  : data/staging/dfp_contas_selecionadas.parquet
@@ -27,11 +35,12 @@ import unicodedata
 
 import pandas as pd
 
-from config import ANOS, DEMONSTRACOES, MART_DIR, RAW_DIR, STAGING_DIR
+from config import (ANOS, DEMONSTRACOES, MART_DIR, RAW_DIR, ROOT,
+                    STAGING_DIR, ULTIMO_EXERCICIO)
 
 COLUNAS = [
     "CNPJ_CIA", "DENOM_CIA", "DT_REFER", "VERSAO", "ESCALA_MOEDA",
-    "ORDEM_EXERC", "DT_FIM_EXERC", "CD_CONTA", "DS_CONTA", "VL_CONTA",
+    "ORDEM_EXERC", "DT_INI_EXERC", "DT_FIM_EXERC", "CD_CONTA", "DS_CONTA", "VL_CONTA",
 ]
 
 ESCALAS = {"MIL": 1_000, "UNIDADE": 1, "MILHAO": 1_000_000}
@@ -53,8 +62,11 @@ def _seleciona_conta(df: pd.DataFrame, tipo: str) -> pd.DataFrame:
 
     if tipo == "BPA":
         return df[cd == "1"].assign(CONTA="ATIVO_TOTAL")
-    if tipo == "DRA":
-        return df[cd == "4.01"].assign(CONTA="LUCRO_LIQ")
+    if tipo == "DRE":
+        # O código muda entre os planos de empresas, bancos e seguradoras.
+        ds = _sem_acento(df["DS_CONTA"])
+        lucro = ds.str.startswith("lucro") & ds.str.contains("consolidado do periodo")
+        return df[lucro & cd.str.fullmatch(r"3\.\d+")].assign(CONTA="LUCRO_LIQ")
     if tipo == "BPP":
         ds = _sem_acento(df["DS_CONTA"])
         return df[ds == "patrimonio liquido consolidado"].assign(CONTA="PATRIMONIO_LIQ")
@@ -85,6 +97,11 @@ def carrega_staging(verbose: bool = True) -> pd.DataFrame:
     df["DT_FIM_EXERC"] = pd.to_datetime(df["DT_FIM_EXERC"], errors="coerce")
     df["EXERCICIO"] = df["DT_FIM_EXERC"].dt.year
 
+    # Reapresentações trazem o balanço de abertura (1º de janeiro), que não é exercício.
+    abertura = (df["DT_FIM_EXERC"].dt.month == 1) & (df["DT_FIM_EXERC"].dt.day == 1)
+    df = df[~abertura & (df["EXERCICIO"] <= ULTIMO_EXERCICIO)].copy()
+    df["DIAS"] = (df["DT_FIM_EXERC"] - pd.to_datetime(df["DT_INI_EXERC"], errors="coerce")).dt.days
+
     # ORDEM_EXERC chega acentuada; a comparação é feita sobre o texto normalizado.
     df["ORDEM"] = _sem_acento(df["ORDEM_EXERC"]).map(
         lambda t: "PENULTIMO" if "pen" in t else "ULTIMO"
@@ -107,25 +124,40 @@ def carrega_staging(verbose: bool = True) -> pd.DataFrame:
         print(f"Empresas distintas: {df.CNPJ_CIA.nunique():,}")
 
     cols = ["CNPJ_CIA", "DENOM_CIA", "EXERCICIO", "CONTA", "VALOR",
-            "ORDEM", "VERSAO", "DT_REFER", "DT_FIM_EXERC"]
+            "ORDEM", "VERSAO", "DT_REFER", "DT_FIM_EXERC", "DIAS"]
     return df[cols].reset_index(drop=True)
+
+
+def descarta_conflitos(df: pd.DataFrame, verbose: bool = True) -> pd.DataFrame:
+    """Remove contas que a mesma entrega traz com valores diferentes."""
+    entrega = ["CNPJ_CIA", "CONTA", "ORDEM", "DT_REFER", "VERSAO", "DT_FIM_EXERC", "DIAS"]
+    conflito = df.groupby(entrega, dropna=False)["VALOR"].transform("nunique") > 1
+    if verbose and conflito.any():
+        print("Valores em conflito na mesma entrega, descartados:")
+        casos = df[conflito].groupby(["DENOM_CIA", "EXERCICIO", "CONTA", "ORDEM"])["VALOR"].unique()
+        for chave, valores in casos.items():
+            print("  " + " | ".join(map(str, chave)) + ": "
+                  + " ou ".join(f"{v:,.0f}" for v in valores))
+    return df[~conflito].reset_index(drop=True)
 
 
 def deduplica(df: pd.DataFrame, verbose: bool = True) -> pd.DataFrame:
     """
     Resolve as múltiplas fontes para o mesmo (empresa, exercício, conta).
 
-    Ordem de preferência: ÚLTIMO antes de PENÚLTIMO, versão mais alta, data de
-    referência mais recente. O ÚLTIMO é o exercício-alvo do arquivo e portanto a
-    fonte primária; o PENÚLTIMO só é usado quando o arquivo do próprio ano não
-    existe no conjunto baixado.
+    Ordem de preferência: ÚLTIMO antes de PENÚLTIMO, fechamento mais recente no ano
+    (há quem mude a data do exercício), data de referência, versão mais alta e, no
+    resultado, o período mais longo. O ÚLTIMO é o exercício-alvo do arquivo e portanto a
+    fonte primária; o PENÚLTIMO só é usado quando a companhia não tem entrega do
+    próprio exercício.
     """
     df = df.copy()
     df["_prio_ordem"] = (df["ORDEM"] == "ULTIMO").astype(int)
 
     antes = len(df)
     df = (
-        df.sort_values(["_prio_ordem", "VERSAO", "DT_REFER"], ascending=[False, False, False])
+        df.sort_values(["_prio_ordem", "DT_FIM_EXERC", "DT_REFER", "VERSAO", "DIAS"],
+                       ascending=False, kind="stable")
         .drop_duplicates(subset=["CNPJ_CIA", "EXERCICIO", "CONTA"], keep="first")
         .drop(columns="_prio_ordem")
     )
@@ -156,6 +188,13 @@ def monta_painel(df: pd.DataFrame, verbose: bool = True) -> pd.DataFrame:
     )
     painel["DENOM_CIA"] = painel["CNPJ_CIA"].map(nomes)
 
+    # Exercício sem alguma das três contas (valor em conflito e sem outra entrega) sai
+    # do painel. A lacuna é tratada adiante; um lucro ausente seria lido como "sem prejuízo".
+    incompletos = painel[["ATIVO_TOTAL", "PATRIMONIO_LIQ", "LUCRO_LIQ"]].isna().any(axis=1)
+    if verbose:
+        print(f"\nExercícios incompletos removidos: {incompletos.sum()}")
+    painel = painel[~incompletos].copy()
+
     # Passivo por diferença: o código da conta "2" é ambíguo entre anos na CVM.
     painel["PASSIVO_TOTAL"] = painel["ATIVO_TOTAL"] - painel["PATRIMONIO_LIQ"]
 
@@ -184,11 +223,11 @@ def main() -> pd.DataFrame:
     staging = carrega_staging()
     staging.to_parquet(STAGING_DIR / "dfp_contas_selecionadas.parquet", index=False)
 
-    painel = monta_painel(deduplica(staging))
+    painel = monta_painel(deduplica(descarta_conflitos(staging)))
     painel.to_parquet(MART_DIR / "painel_contabil.parquet", index=False)
 
-    print(f"\nSalvo: {STAGING_DIR / 'dfp_contas_selecionadas.parquet'}")
-    print(f"Salvo: {MART_DIR / 'painel_contabil.parquet'}")
+    print(f"\nSalvo: {(STAGING_DIR / 'dfp_contas_selecionadas.parquet').relative_to(ROOT).as_posix()}")
+    print(f"Salvo: {(MART_DIR / 'painel_contabil.parquet').relative_to(ROOT).as_posix()}")
     return painel
 
 
