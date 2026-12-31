@@ -31,6 +31,7 @@ Saídas  : data/staging/dfp_contas_selecionadas.parquet
           data/mart/painel_contabil.parquet
 """
 
+import argparse
 import unicodedata
 
 import pandas as pd
@@ -215,10 +216,17 @@ def monta_painel(df: pd.DataFrame, verbose: bool = True) -> pd.DataFrame:
     return painel
 
 
-def main() -> pd.DataFrame:
+def main(fonte: str = "csv") -> pd.DataFrame:
     print("=" * 70)
     print("NB00 — INGESTÃO E ENGENHARIA DE DADOS")
     print("=" * 70)
+
+    if fonte == "lakehouse":
+        from lakehouse import carrega_painel
+        painel = carrega_painel(ULTIMO_EXERCICIO)
+        painel.to_parquet(MART_DIR / "painel_contabil.parquet", index=False)
+        print(f"Salvo: {(MART_DIR / 'painel_contabil.parquet').relative_to(ROOT).as_posix()}")
+        return painel
 
     staging = carrega_staging()
     staging.to_parquet(STAGING_DIR / "dfp_contas_selecionadas.parquet", index=False)
@@ -232,4 +240,7 @@ def main() -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Monta o painel contábil.")
+    parser.add_argument("--fonte", choices=("csv", "lakehouse"), default="csv",
+                        help="csv: arquivos da CVM (padrão); lakehouse: gold.painel_risco")
+    main(parser.parse_args().fonte)

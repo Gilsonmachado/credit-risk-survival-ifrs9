@@ -5,7 +5,7 @@ dfp_cia_aberta_*/
 # Camada intermediária: reconstruível pelo nb00 a partir dos CSVs
 data/staging/
 
-# data/mart/ é versionado de propósito (1,4 MB): permite rodar do nb02 em diante
+# data/mart/ é versionado de propósito (1,5 MB): permite rodar do nb02 em diante
 # sem baixar os CSVs originais.
 
 # Logs de execução do pipeline

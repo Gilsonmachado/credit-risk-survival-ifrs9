@@ -77,6 +77,25 @@ primeiro evento, então nenhuma observação pós-evento entra na tabela.
 O AUC por exercício de teste fica entre 0,88 e 0,99 nos dois estágios, inclusive
 atravessando 2020 — não há degradação por deriva temporal.
 
+### Teste com exercícios novos (2025 em diante)
+
+O modelo foi desenhado com dados até 2024. Este teste usa os exercícios que chegaram depois,
+lidos do lakehouse, e o modelo publicado, ajustado até 2017, **sem nenhum reajuste**. A regra
+foi fixada antes de ver o resultado.
+
+| Estágio | Linhas em risco | Eventos | Cox | Persistência contábil | Diferença pareada |
+|---|---|---|---|---|---|
+| Stage 2 | 384 | 6 | 0,894 [0,826 – 0,971] | 0,935 [0,883 – 0,990] | −0,042 [−0,099; +0,008] |
+| Stage 3 | 386 | 6 | **0,978** [0,953 – 0,994] | 0,943 [0,890 – 0,995] | +0,035 [−0,008; +0,083] |
+
+No Stage 3, os 6 eventos caíram na faixa crítica, que tem 31 das 386 linhas. No Stage 2, o
+Cox ficou abaixo da linha de base, o que reforça que ali ele não acrescenta discriminação.
+
+**São só 6 eventos por estágio**, e nenhuma das diferenças é significativa: o teste é
+compatível com o resultado de 2018–2024, mas não o confirma sozinho. Além disso, 2026 tem
+apenas 10 linhas, de companhias que já encerraram o exercício, e 37 companhias com dados de
+2024 ainda não aparecem em 2025. Reproduz com `python src/novos_exercicios.py`.
+
 ### Validação de face
 
 As dez empresas com maior inclinação de deterioração contínua (critério: inclinação
@@ -188,7 +207,19 @@ O pipeline roda em sequência a partir de `src/`:
 python ingestao.py && python eventos.py && python modelo.py && python scoring.py
 ```
 
-Os parquets de `data/mart/` estão versionados (1,4 MB), então as etapas de `nb02`
+Quem tem acesso ao [Lakehouse CVM](https://github.com/Gilsonmachado/cvm-lakehouse-databricks)
+pode trocar a primeira etapa pela leitura direta de `gold.painel_risco`:
+
+```bash
+pip install -r ../requirements-lakehouse.txt
+databricks auth login --host https://<seu-workspace>.azuredatabricks.net
+export DATABRICKS_HOST=https://<seu-workspace>.azuredatabricks.net
+python ingestao.py --fonte lakehouse
+```
+
+As duas fontes geram o mesmo painel, linha a linha, até o exercício de 2024.
+
+Os parquets de `data/mart/` estão versionados (1,5 MB), então as etapas de `nb02`
 em diante rodam sem precisar dos CSVs originais.
 
 ---

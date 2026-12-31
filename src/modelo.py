@@ -183,6 +183,17 @@ def testa_ph(pp: pd.DataFrame) -> pd.DataFrame:
     return res
 
 
+def estratifica(treino: pd.DataFrame, teste: pd.DataFrame, ph: pd.DataFrame) -> list | None:
+    """Se PL_RATIO_JAN viola a proporcionalidade, cria quartis dele com cortes do treino."""
+    if not ph.loc["PL_RATIO_JAN", "viola_PH"]:
+        return None
+    q = treino["PL_RATIO_JAN"].quantile([.25, .5, .75]).to_numpy()
+    for d in (treino, teste):
+        d["PL_RATIO_Q"] = pd.cut(d["PL_RATIO_JAN"], bins=[-np.inf, *q, np.inf],
+                                 labels=["Q1", "Q2", "Q3", "Q4"]).astype(str)
+    return ["PL_RATIO_Q"]
+
+
 # ---------------------------------------------------------------------------
 # 3. Benchmark e avaliação
 # ---------------------------------------------------------------------------
@@ -368,13 +379,8 @@ def avalia_stage(painel: pd.DataFrame, stage: str, ano_corte: int) -> dict:
         marca = "VIOLA" if row.viola_PH else "ok"
         print(f"    {cov:<20} z={row.z:+7.3f}  p={row.p:.4f}   {marca}")
 
-    strata = None
-    if ph.loc["PL_RATIO_JAN", "viola_PH"]:
-        q = treino["PL_RATIO_JAN"].quantile([.25, .5, .75]).to_numpy()
-        for d in (treino, teste):
-            d["PL_RATIO_Q"] = pd.cut(d["PL_RATIO_JAN"], bins=[-np.inf, *q, np.inf],
-                                     labels=["Q1", "Q2", "Q3", "Q4"]).astype(str)
-        strata = ["PL_RATIO_Q"]
+    strata = estratifica(treino, teste, ph)
+    if strata:
         print("    -> PL_RATIO_JAN estratificado em quartis do treino")
 
     cox = ajusta(treino, strata=strata)

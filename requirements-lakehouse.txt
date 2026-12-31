@@ -1,0 +1,3 @@
+# Opcional: só para ler o painel direto do Lakehouse CVM (--fonte lakehouse).
+# A versão 15.4 usa Python 3.11.
+databricks-connect>=15.4,<16
